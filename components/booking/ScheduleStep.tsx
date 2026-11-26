@@ -65,6 +65,7 @@ export default function ScheduleStep({
       const selected = new Date(`${selectedDate}T12:00:00`);
       if (!Number.isNaN(selected.getTime())) {
         const monday = startOfWeekMonday(selected);
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- TODO derive this instead of syncing it into state (one extra render, not a bug)
         setWeekStart((prev) => (prev.getTime() === monday.getTime() ? prev : monday));
       }
       return;
@@ -223,6 +224,10 @@ export default function ScheduleStep({
             <i className={`${styles.legendDot} ${styles.legendOffPeak}`} /> Off-peak
           </span>
         </div>
+
+        <p style={{ fontSize: 12, color: 'var(--text-muted, #6B7280)', margin: '0 0 8px' }}>
+          Times are shown in the business&apos;s local time.
+        </p>
 
         {slotError && (
           <p className={styles.noSlots} style={{ color: 'var(--accent-red)', marginBottom: 12 }}>

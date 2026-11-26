@@ -29,6 +29,7 @@ export default function AcceptInviteInner() {
 
   useEffect(() => {
     if (!token) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- TODO derive this instead of syncing it into state (one extra render, not a bug)
       setError('Invite token is missing.');
       setLoading(false);
       return;
@@ -170,7 +171,7 @@ export default function AcceptInviteInner() {
                   onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
                   placeholder="Min 6 characters"
                   required
-                  minLength={6}
+                  minLength={8}
                 />
                 <button
                   type="button"
