@@ -188,7 +188,7 @@ export default function ScheduleStep({
           </div>
         </div>
 
-        <div className={styles.dateStrip}>
+        <div data-hscroll className={styles.dateStrip}>
           {weekDays.map((d) => {
             const isPast = d.dateStr < todayStr;
             const on = selectedDate === d.dateStr;

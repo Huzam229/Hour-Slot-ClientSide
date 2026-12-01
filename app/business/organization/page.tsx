@@ -216,6 +216,7 @@ export default function OrganizationPage() {
           </button>
         </form>
       </div>
+
     </div>
   );
 }

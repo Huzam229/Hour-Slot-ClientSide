@@ -2288,3 +2288,25 @@
   cursor: pointer;
   padding: 2px 4px;
 }
+/* Best / Near me / All */
+.modeTabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 0 10px; padding: 4px; border-radius: 5px; background: #eef2f7; }
+.modeTab { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 8px 10px; border: 0; border-radius: 5px; background: transparent; color: #475569; text-align: left; cursor: pointer; transition: background .15s ease, color .15s ease, box-shadow .15s ease; }
+.modeTab:hover { color: #0f172a; }
+.modeTab > i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #fff; color: #2563eb; font-size: .8rem; }
+.modeTab span { display: grid; min-width: 0; }
+.modeTab strong { font-size: .86rem; color: inherit; }
+.modeTab em { overflow: hidden; font-size: .72rem; font-style: normal; color: #64748b; white-space: nowrap; text-overflow: ellipsis; }
+.modeTabOn { background: #fff; color: #0f172a; box-shadow: 0 1px 4px rgba(15, 23, 42, .1); }
+.modeTabOn > i { background: #2563eb; color: #fff; }
+.reviewCount { margin-left: 4px; font-size: .78rem; color: #64748b; font-weight: 500; }
+@media (max-width: 520px) {
+  .modeTab { justify-content: center; padding: 8px 6px; }
+  .modeTab em { display: none; }
+  .modeTab > i { width: 24px; height: 24px; }
+}
+
+/* "Search any place" box floating over the map */
+.placeSearch { position: absolute; top: 12px; left: 12px; right: 64px; z-index: 1001; }
+@media (max-width: 640px) {
+  .placeSearch { top: 8px; left: 8px; right: 56px; }
+}

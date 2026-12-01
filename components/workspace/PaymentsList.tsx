@@ -437,7 +437,7 @@ export default function PaymentsList({ workspace }: { workspace: Workspace }) {
             </div>
           </section>
 
-          {settings && (
+          {settings && settings.onlineEnabled !== false && (
             <section className={s.panel}>
               <div className={s.panelHead}>
                 <div className={s.panelHeadText}>

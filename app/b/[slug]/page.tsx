@@ -463,7 +463,7 @@ export default function PublicProviderPage() {
                 <img src={gallery[activeGallery] || gallery[0]} alt="" />
               </div>
               {gallery.length > 1 && (
-                <div className={styles.galleryThumbs}>
+                <div data-hscroll className={styles.galleryThumbs}>
                   {gallery.map((url, index) => (
                     <button
                       key={url}

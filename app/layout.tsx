@@ -6,6 +6,7 @@ import { AuthProvider } from '@/lib/auth-context';
 import { ToastProvider } from '@/components/Toast';
 import PwaRegister from '@/components/PwaRegister';
 import FlashHost from '@/components/FlashHost';
+import SmoothHScroll from '@/components/SmoothHScroll';
 
 // Inter: a neutral, highly legible UI typeface (the standard for professional business software).
 const jakarta = Inter({
@@ -66,6 +67,7 @@ export default function RootLayout({
       <body className={jakarta.className} suppressHydrationWarning>
         <PwaRegister />
         <FlashHost />
+        <SmoothHScroll />
         <AuthProvider>
           <ToastProvider>
             {children}

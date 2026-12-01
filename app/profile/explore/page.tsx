@@ -11,17 +11,26 @@ import type { Branch, Category } from '@/lib/types';
 import EmptyState from '@/components/EmptyState';
 import Skeleton from '@/components/Skeleton';
 import CustomSelect from '@/components/CustomSelect';
+import PlaceSearch, { type PlacePick } from '@/components/PlaceSearch';
 import styles from './explore.module.css';
 
-const LocationMap = dynamic(() => import('@/components/LocationMap'), {
+const ExploreMap = dynamic(() => import('@/components/ExploreMap'), {
   ssr: false,
   loading: () => <Skeleton variant="card" height={280} />,
 });
 
+type Mode = 'best' | 'near' | 'all';
+
 interface ExploreBranch extends Branch {
   averageRating?: number;
+  reviewCount?: number;
   distanceKm?: number;
 }
+
+type ReviewedBusiness = {
+  averageRating?: number | null;
+  reviewCount?: number;
+};
 
 function branchProfileHref(branch: ExploreBranch) {
   const slug = branch.business?.slug;
@@ -32,7 +41,9 @@ function branchProfileHref(branch: ExploreBranch) {
 function withExploreMeta(list: ExploreBranch[]): ExploreBranch[] {
   return list.map((b) => ({
     ...b,
-    averageRating: b.business?.rating ?? b.averageRating ?? 0,
+    averageRating:
+      (b.business as unknown as ReviewedBusiness)?.averageRating ?? b.business?.rating ?? b.averageRating ?? 0,
+    reviewCount: (b.business as unknown as ReviewedBusiness)?.reviewCount ?? 0,
     distanceKm: typeof b.distanceMeters === 'number' ? b.distanceMeters / 1000 : b.distanceKm,
   }));
 }
@@ -66,12 +77,26 @@ export default function ExplorePage() {
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [locationLabel, setLocationLabel] = useState('Near you');
-  const [coords, setCoords] = useState<{ lat: number; lon: number; accuracy?: number } | null>(null);
+  // Set when the customer picked a spot in "Search any place" instead of using their own location.
+  const [searchedPlace, setSearchedPlace] = useState<string | null>(null);
+  const [focusPoint, setFocusPoint] = useState<{ lat: number; lng: number; key: number } | null>(null);
+  const [coords, setCoordsState] = useState<{ lat: number; lon: number; accuracy?: number } | null>(null);
+  // Callbacks read the latest position from this ref; the state copy can be one render behind.
+  const coordsRef = useRef<{ lat: number; lon: number; accuracy?: number } | null>(null);
+  const setCoords = (next: { lat: number; lon: number; accuracy?: number } | null) => {
+    coordsRef.current = next;
+    setCoordsState(next);
+  };
   const [locating, setLocating] = useState(false);
   const [locNotice, setLocNotice] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [radiusKm, setRadiusKm] = useState(50);
-  const [sortBy, setSortBy] = useState<'recommended' | 'rating'>('recommended');
+  const [mode, setModeState] = useState<Mode>('best');
+  const modeRef = useRef<Mode>('best');
+  const setMode = (next: Mode) => {
+    modeRef.current = next;
+    setModeState(next);
+  };
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [serviceMode, setServiceMode] = useState('');
   const [listingMode, setListingMode] = useState('');
@@ -91,7 +116,7 @@ export default function ExplorePage() {
     setLoading(true);
     setError(null);
     try {
-      const nearbyUrl = `/api/discover/nearby?lat=${lat}&lon=${lon}&radius=${radius * 1000}${queryVal ? `&q=${encodeURIComponent(queryVal)}` : ''}${discoveryFilterQs({ serviceMode, listingMode, verifiedOnly, geoAreaId })}`;
+      const nearbyUrl = `/api/discover/nearby?lat=${lat}&lon=${lon}&radius=${radius * 1000}&sort=distance${queryVal ? `&q=${encodeURIComponent(queryVal)}` : ''}${discoveryFilterQs({ serviceMode, listingMode, verifiedOnly, geoAreaId })}`;
       const favPromise = isAuthenticated
         ? apiFetch<{ business: { id: number } }[]>('/api/favorites').catch(() => [])
         : Promise.resolve([] as { business: { id: number } }[]);
@@ -105,7 +130,6 @@ export default function ExplorePage() {
       setCategories(catData);
       setFavorites(favData.map((f) => f.business?.id).filter((id): id is number => id != null));
       setIsSearchActive(queryVal !== '');
-      setLocationLabel('Near you');
       setSelectedId(null);
       setHoveredId(null);
     } catch (err: unknown) {
@@ -146,6 +170,41 @@ export default function ExplorePage() {
     }
   }, [isAuthenticated, serviceMode, listingMode, verifiedOnly, geoAreaId]);
 
+  /** "Best": every provider anywhere, ranked by Duemet reviews (stars, how many, written comments). */
+  const loadTop = useCallback(async (queryVal = '', near: { lat: number; lon: number } | null = null) => {
+    setLoading(true);
+    setError(null);
+    try {
+      const qs = new URLSearchParams({ size: '60' });
+      if (queryVal) qs.set('q', queryVal);
+      if (near) {
+        qs.set('lat', String(near.lat));
+        qs.set('lon', String(near.lon));
+      }
+      const url = `/api/discover/top?${qs.toString()}${discoveryFilterQs({ serviceMode, listingMode, verifiedOnly, geoAreaId })}`;
+      const favPromise = isAuthenticated
+        ? apiFetch<{ business: { id: number } }[]>('/api/favorites').catch(() => [])
+        : Promise.resolve([] as { business: { id: number } }[]);
+      const [top, catData, favData] = await Promise.all([
+        apiFetch<{ items: ExploreBranch[]; total: number }>(url, { skipAuth: true }),
+        apiFetch<Category[]>('/api/discover/categories', { skipAuth: true }),
+        favPromise,
+      ]);
+      setBranches(withExploreMeta(top.items || []));
+      setCategories(catData);
+      setFavorites(favData.map((f) => f.business?.id).filter((id): id is number => id != null));
+      setIsSearchActive(queryVal !== '');
+      setSelectedId(null);
+      setHoveredId(null);
+    } catch (err: unknown) {
+      const e = err as { message?: string };
+      setError(e?.message || 'Failed to load top providers.');
+      setBranches([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthenticated, serviceMode, listingMode, verifiedOnly, geoAreaId]);
+
   /**
    * Ask the browser for a fresh position (never a cached one). Tries high accuracy first,
    * then falls back to a quicker network fix. `silent` skips the error notice (used on page load).
@@ -169,6 +228,14 @@ export default function ExplorePage() {
       setLocating(false);
       const next = { lat: pos.coords.latitude, lon: pos.coords.longitude, accuracy: pos.coords.accuracy };
       setCoords(next);
+      setSearchedPlace(null);
+      setLocationLabel('Near you');
+      if (modeRef.current === 'best') {
+        // Best stays "anywhere"; the position only adds a distance to each card.
+        loadTop(query, next);
+        return;
+      }
+      if (modeRef.current === 'all') setMode('near');
       loadNearby(next.lat, next.lon, query, radius);
     };
 
@@ -183,8 +250,10 @@ export default function ExplorePage() {
               : 'Your device could not work out where you are. Turn on location services and try again.'
         );
       }
-      if (coords) {
-        loadNearby(coords.lat, coords.lon, query, radius);
+      if (modeRef.current === 'best') {
+        loadTop(query, coordsRef.current);
+      } else if (coordsRef.current) {
+        loadNearby(coordsRef.current!.lat, coordsRef.current!.lon, query, radius);
       } else {
         loadSearch(query, query !== '');
       }
@@ -206,15 +275,48 @@ export default function ExplorePage() {
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
-  }, [coords, loadNearby, loadSearch, radiusKm]);
+  }, [loadNearby, loadSearch, loadTop, radiusKm]);
 
   const triggerSearchOrNearby = useCallback((query: string, radius = radiusKm) => {
-    if (coords) {
-      loadNearby(coords.lat, coords.lon, query, radius);
+    if (modeRef.current === 'best') {
+      loadTop(query, coordsRef.current);
+      return;
+    }
+    if (modeRef.current === 'near' && !coordsRef.current) {
+      locateMe(query, radius);
+      return;
+    }
+    if (coordsRef.current) {
+      loadNearby(coordsRef.current!.lat, coordsRef.current!.lon, query, radius);
       return;
     }
     loadSearch(query, query !== '');
-  }, [coords, loadNearby, loadSearch, radiusKm]);
+  }, [loadNearby, loadSearch, loadTop, locateMe, radiusKm]);
+
+  /** "Search any place": treat the picked spot as where the customer is, and list providers closest to it. */
+  const goToPlace = (p: PlacePick) => {
+    const next = { lat: p.lat, lon: p.lon };
+    setCoords(next);
+    setSearchedPlace(p.label);
+    setLocationLabel(p.label);
+    setFocusPoint({ lat: p.lat, lng: p.lon, key: Date.now() });
+    setLocNotice(null);
+    setMode('near');
+    loadNearby(p.lat, p.lon, searchQuery, radiusKm);
+  };
+
+  const switchMode = (next: Mode) => {
+    if (next === modeRef.current) return;
+    setMode(next);
+    if (next === 'best') {
+      loadTop(searchQuery, coordsRef.current);
+    } else if (next === 'near') {
+      if (coordsRef.current) loadNearby(coordsRef.current.lat, coordsRef.current.lon, searchQuery, radiusKm);
+      else locateMe(searchQuery, radiusKm);
+    } else {
+      loadSearch(searchQuery, searchQuery !== '');
+    }
+  };
 
   useEffect(() => {
     apiFetch<{ id: number; name: string; city?: string }[]>('/api/public/geo/areas', { skipAuth: true })
@@ -274,6 +376,7 @@ export default function ExplorePage() {
     if (latParam != null && lonParam != null) {
       setCoords({ lat: latParam, lon: lonParam });
       setLocationLabel('Near you');
+      setMode('near');
     }
 
     if (q) {
@@ -297,9 +400,9 @@ export default function ExplorePage() {
       return;
     }
 
-    // Guests see every listing straight away; "Use my location" narrows it to nearby.
-    loadSearch('', false);
-  }, [authLoading, isAuthenticated, loadNearby, loadSearch, locateMe, radiusKm, triggerSearchOrNearby]);
+    // Guests start on "Best" (anywhere); "Near me" asks for their location.
+    loadTop('', null);
+  }, [authLoading, isAuthenticated, loadNearby, loadTop, locateMe, radiusKm, triggerSearchOrNearby]);
 
   useEffect(() => {
     try {
@@ -363,8 +466,10 @@ export default function ExplorePage() {
     setActiveCategory(null);
     setSelectedId(null);
     setHoveredId(null);
-    if (coords) {
-      loadNearby(coords.lat, coords.lon, '');
+    if (modeRef.current === 'best') {
+      loadTop('', coordsRef.current);
+    } else if (coordsRef.current) {
+      loadNearby(coordsRef.current!.lat, coordsRef.current!.lon, '');
     } else {
       loadSearch('', false);
     }
@@ -438,18 +543,15 @@ export default function ExplorePage() {
     return null;
   };
 
-  const sortedBranches = useMemo(() => {
-    const list = [...branches];
-    if (sortBy === 'rating') {
-      list.sort((a, b) => (b.averageRating || 0) - (a.averageRating || 0));
-    }
-    return list;
-  }, [branches, sortBy]);
+  // The server already orders the list: by review score on "Best", by distance on "Near me".
+  const sortedBranches = branches;
 
   const mapMarkers = useMemo(
     () =>
       sortedBranches
         .filter((b) => Number.isFinite(b.latitude) && Number.isFinite(b.longitude))
+        // 0,0 is a "no shop location" placeholder (home-service providers); it would drag the map off to sea.
+        .filter((b) => Math.abs(b.latitude as number) >= 0.0001 || Math.abs(b.longitude as number) >= 0.0001)
         .slice(0, 40)
         .map((b) => ({
           id: b.id,
@@ -526,6 +628,11 @@ export default function ExplorePage() {
               {rating ? (
                 <>
                   <i className="fa-solid fa-star" aria-hidden /> <strong>{rating.toFixed(1)}</strong>
+                  {b.reviewCount ? (
+                    <span className={styles.reviewCount}>
+                      ({b.reviewCount} {b.reviewCount === 1 ? 'review' : 'reviews'})
+                    </span>
+                  ) : null}
                   {b.business.isOnline ? <em className={styles.onlineDot}>Online now</em> : null}
                 </>
               ) : (
@@ -562,7 +669,9 @@ export default function ExplorePage() {
             <p>
               {loading
                 ? 'Loading providers…'
-                : `${sortedBranches.length} ${sortedBranches.length === 1 ? 'provider' : 'providers'} ${coords ? 'near you' : 'on Duemet'}`}
+                : mode === 'best'
+                  ? `Top ${sortedBranches.length} ${sortedBranches.length === 1 ? 'provider' : 'providers'} by reviews, anywhere`
+                  : `${sortedBranches.length} ${sortedBranches.length === 1 ? 'provider' : 'providers'} ${coords ? (searchedPlace ? `near ${searchedPlace}, closest first` : 'near you, closest first') : 'on Duemet'}`}
             </p>
           </div>
           <button
@@ -610,7 +719,7 @@ export default function ExplorePage() {
         </form>
 
         {categories.length > 0 && (
-          <div className={styles.chipScroller} role="list" aria-label="Categories">
+          <div data-hscroll className={styles.chipScroller} role="list" aria-label="Categories">
             <button
               type="button"
               role="listitem"
@@ -634,7 +743,31 @@ export default function ExplorePage() {
           </div>
         )}
 
+        <div className={styles.modeTabs} role="tablist" aria-label="How to find providers">
+          {([
+            { id: 'best', icon: 'fa-trophy', label: 'Best', hint: 'Top rated, anywhere' },
+            { id: 'near', icon: 'fa-location-arrow', label: 'Near me', hint: 'Closest first' },
+            { id: 'all', icon: 'fa-border-all', label: 'All', hint: 'Every provider' },
+          ] as { id: Mode; icon: string; label: string; hint: string }[]).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={mode === t.id}
+              className={`${styles.modeTab} ${mode === t.id ? styles.modeTabOn : ''}`}
+              onClick={() => switchMode(t.id)}
+            >
+              <i className={`fa-solid ${t.icon}`} aria-hidden />
+              <span>
+                <strong>{t.label}</strong>
+                <em>{t.hint}</em>
+              </span>
+            </button>
+          ))}
+        </div>
+
         <div className={styles.filterRow}>
+          {mode !== 'best' && (
           <label className={styles.filterPill}>
             <span>Distance</span>
             <CustomSelect
@@ -650,20 +783,7 @@ export default function ExplorePage() {
               placeholder="Distance"
             />
           </label>
-          <label className={styles.filterPill}>
-            <span>Sort</span>
-            <CustomSelect
-              variant="compact"
-              searchable={false}
-              value={sortBy}
-              onChange={(value) => setSortBy(value as 'recommended' | 'rating')}
-              options={[
-                { value: 'recommended', label: 'Recommended' },
-                { value: 'rating', label: 'Top rated' },
-              ]}
-              placeholder="Sort by"
-            />
-          </label>
+          )}
           <button
             type="button"
             className={`${styles.filterMain} ${verifiedOnly ? styles.filterMainOn : ''}`}
@@ -781,17 +901,19 @@ export default function ExplorePage() {
       />
 
       <section className={styles.mapPane} aria-label="Map of providers">
-        <LocationMap
+        <PlaceSearch onPick={goToPlace} className={styles.placeSearch} />
+        <ExploreMap
+          userLocationLabel={searchedPlace ? searchedPlace : undefined}
+          focusPoint={focusPoint}
+          fitMarkers={!searchedPlace}
           markers={mapMarkers}
           userLocation={coords ? { lat: coords.lat, lng: coords.lon, accuracy: coords.accuracy } : null}
-          height="100%"
           selectedId={previewId}
-          onMarkerClick={(id) => setSelectedId(Number(id))}
-          showControls
+          onMarkerClick={(id) => setSelectedId(id)}
           locating={locating}
           onLocate={() => locateMe(searchQuery)}
-          scrollWheelZoom
           className={styles.fillMap}
+          otherPlacesQuery={activeCategory || searchQuery}
         />
         {selected?.business && (
           <div className={styles.mapCard}>

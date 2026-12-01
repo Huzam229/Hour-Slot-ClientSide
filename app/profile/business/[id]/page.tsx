@@ -537,7 +537,7 @@ export default function BusinessProfilePage() {
           </Link>
         </div>
 
-        <div className={styles.tabBar} role="tablist">
+        <div data-hscroll className={styles.tabBar} role="tablist">
           {visibleTabs.map((tab) => (
             <button
               key={tab.id}
@@ -747,7 +747,7 @@ export default function BusinessProfilePage() {
             <div className={styles.panel} role="tabpanel">
               <h2 className={styles.panelTitle}>Packages</h2>
               <p className={styles.panelLead}>Save with bundled sessions</p>
-              <div className={styles.packageRow}>
+              <div data-hscroll className={styles.packageRow}>
                 {packages.map((pkg) => (
                   <article key={pkg.id} className={styles.packageCard}>
                     <strong>{pkg.name}</strong>

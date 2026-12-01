@@ -46,7 +46,7 @@ export type PaymentMethod = {
 
 export type TransferMode = 'OFF' | 'OPTIONAL' | 'REQUIRED';
 
-export type PaymentSettings = { transferMode: TransferMode; payWindowMinutes: number };
+export type PaymentSettings = { transferMode: TransferMode; payWindowMinutes: number; onlineEnabled?: boolean };
 
 /** What the booking screen may offer for a business. */
 export type BookingPaymentOptions = {

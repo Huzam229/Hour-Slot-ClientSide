@@ -34,7 +34,7 @@ export default function CustomerFlowBar({ businessName, businessId, current = 'e
   const currentIdx = STEPS.findIndex((s) => s.id === current);
 
   return (
-    <nav className={styles.bar} aria-label="Booking progress">
+    <nav data-hscroll className={styles.bar} aria-label="Booking progress">
       <ol className={styles.list}>
         {STEPS.map((step, idx) => {
           const href = step.href({ businessName, businessId, current });

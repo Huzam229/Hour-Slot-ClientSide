@@ -51,26 +51,44 @@ export default function LandingCategories({ categories, loading, onSelect }: Pro
     if (!el || loading || categories.length === 0) return;
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     el.scrollLeft = 1;
+    // scrollLeft only takes whole pixels, so at this slow speed the row would tick 1px every few frames
+    // (it looks like stepping). Track the position as a float: whole pixels go to scrollLeft and the
+    // fraction is drawn as a sub-pixel translate on the row, so the motion is continuous.
+    const row = el.firstElementChild as HTMLElement | null;
+    let pos = el.scrollLeft;
+    let shifted = false;
     let raf = 0;
     let last = performance.now();
-    let carry = 0;
     const step = (t: number) => {
       const dt = Math.min(64, t - last);
       last = t;
       if (!reduce && !hovering.current && !drag.current && Date.now() > pausedUntil.current && !document.hidden) {
-        carry += (SPEED * dt) / 1000;
-        const px = Math.floor(carry);
-        if (px > 0) {
-          el.scrollLeft += px;
-          carry -= px;
-          wrap();
+        // Pick up any manual scroll (arrows, drag, trackpad) since the last frame.
+        if (Math.abs(el.scrollLeft - Math.floor(pos)) > 1) pos = el.scrollLeft;
+        pos += (SPEED * dt) / 1000;
+        const half = el.scrollWidth / 2;
+        if (half > 0 && pos >= half) pos -= half;
+        const whole = Math.floor(pos);
+        if (el.scrollLeft !== whole) el.scrollLeft = whole;
+        if (row) {
+          row.style.transform = `translate3d(${-(pos - whole)}px,0,0)`;
+          shifted = true;
+        }
+      } else {
+        pos = el.scrollLeft;
+        if (shifted && row) {
+          row.style.transform = '';
+          shifted = false;
         }
       }
       raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [loading, categories.length, wrap]);
+    return () => {
+      cancelAnimationFrame(raf);
+      if (row) row.style.transform = '';
+    };
+  }, [loading, categories.length]);
 
   const nudge = (dir: 1 | -1) => {
     const el = scroller.current;
@@ -136,6 +154,7 @@ export default function LandingCategories({ categories, loading, onSelect }: Pro
         ) : (
           <div
             ref={scroller}
+            data-hscroll="wheel"
             className={styles.catScroller}
             onMouseEnter={() => { hovering.current = true; }}
             onMouseLeave={() => { hovering.current = false; }}
